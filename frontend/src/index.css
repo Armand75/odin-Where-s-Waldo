@@ -1,6 +1,5 @@
 @import "tailwindcss";
-
-/* Removed unknown @custom-variant rule; dark mode is handled via the .dark class below */
+@custom-variant dark (&:is(.dark *));
 
 :root {
   --font-size: 16px;

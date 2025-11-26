@@ -6,15 +6,18 @@ import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
 import { GameTimer } from "./components/GameTimer";
 import { CharacterToFind } from "./components/CharacterToFind";
-import { ClickFeedback } from "./components/ClickFeedback";
 import { VictoryDialog } from "./components/VictoryDialog";
 import { Play, RotateCcw } from "lucide-react";
+import { SelectRadix } from "./components/SelectRadix";
+import { GameAlert } from "./components/GameAlert";
+import { UsernameDialog } from "./components/UsernameDialog";
+import { Leaderboard } from "./components/Leaderboard";
 
 function App() {
   const imgRef = useRef(null);
+
   const [clickPos, setClickPos] = useState(null);
   const [foundCharacters, setFoundCharacters] = useState(new Set());
-  const [username, setUsername] = useState(null);
   const [imageDimensions, setImageDimensions] = useState({
     width: 0,
     height: 0,
@@ -24,6 +27,11 @@ function App() {
   const [gameTime, setGameTime] = useState(0);
   const [showVictory, setShowVictory] = useState(false);
   const [potentialCharacter, setPotentialCharacter] = useState(false);
+  const [alert, setAlert] = useState(null);
+  const [showUsernameDialog, setShowUsernameDialog] = useState(false);
+  const [leaderboardKey, setLeaderboardKey] = useState(0);
+  const [username, setUsername] = useState(null);
+  const [localScores, setLocalScores] = useState([]);
 
   const ORIGINAL_IMAGE_WIDTH = 800;
   const ORIGINAL_IMAGE_HEIGHT = 450;
@@ -47,21 +55,64 @@ function App() {
 
   useEffect(() => {
     if (foundCharacters.size === characters.length && gameStarted) {
-      setShowVictory(true);
       setGameStarted(false);
+      if (!username) {
+        setShowUsernameDialog(true);
+      } else {
+        saveScore(username);
+      }
     }
-  }, [foundCharacters, gameStarted]);
+  }, [foundCharacters, gameStarted, username]);
+
+  useEffect(() => {
+    if (alert) {
+      const timer = setTimeout(() => {
+        setAlert(null);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [alert]);
+
+  const saveScore = async (playerName) => {
+    const scoreData = {
+      username: playerName,
+      time: gameTime,
+      date: new Date().toISOString(),
+      id: `${playerName}-${Date.now()}`,
+    };
+
+    // Try to save to persistent storage if available
+    if (typeof window !== "undefined" && window.storage) {
+      try {
+        await window.storage.set(
+          `score:${scoreData.id}`,
+          JSON.stringify(scoreData),
+          true
+        );
+      } catch (error) {
+        console.error("Error saving to persistent storage:", error);
+      }
+    }
+
+    // Always save to local state as fallback
+    setLocalScores((prev) => [...prev, scoreData]);
+    setShowVictory(true);
+  };
+
+  const handleUsernameSubmit = (name) => {
+    setUsername(name);
+    setShowUsernameDialog(false);
+    saveScore(name);
+  };
 
   const handleSelect = (id) => {
     if (!id) return;
-    console.log("Potential character", potentialCharacter, "ID", id);
 
     if (potentialCharacter.id === id) {
-      alert(`✔ Correct! You found ${potentialCharacter.name}`);
-      setFoundCharacters((prev)  => new Set([...prev, potentialCharacter.id]));
-      console.log("Found characters:", foundCharacters);
+      setAlert({ type: "correct", character: potentialCharacter.name });
+      setFoundCharacters((prev) => new Set([...prev, potentialCharacter.id]));
     } else {
-      alert("❌ Wrong spot");
+      setAlert({ type: "wrong" });
     }
     setClickPos(null);
     setPotentialCharacter(null);
@@ -86,7 +137,6 @@ function App() {
 
       const scaledRadius =
         character.radius * (imageDimensions.width / ORIGINAL_IMAGE_WIDTH);
-      console.log("Scaled Radius:", scaledRadius);
 
       const distance = Math.sqrt(
         Math.pow(clickX - charX, 2) + Math.pow(clickY - charY, 2)
@@ -112,6 +162,12 @@ function App() {
     setGameTime(0);
     setShowVictory(false);
   };
+
+  const handleCloseVictory = () => {
+    setShowVictory(false);
+    handleResetGame();
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-red-50 to-blue-50 p-4 md:p-8">
       <div className="max-w-7xl mx-auto space-y-6">
@@ -121,7 +177,7 @@ function App() {
             Find all the characters as fast as you can!
           </p>
         </div>
-
+        {/* alert */}
         <div className="flex justify-center gap-4">
           {!gameStarted && foundCharacters.size === 0 ? (
             <Button onClick={handleStartGame} size="lg">
@@ -175,16 +231,11 @@ function App() {
                     }}
                     id="character-dropdown"
                   >
-                    <select onChange={(e) => handleSelect(e.target.value)}>
-                      <option value="">Select character</option>
-                      {characters
-                        .filter((char) => !foundCharacters.has(char.id))
-                        .map((char) => (
-                          <option key={char.id} value={char.id}>
-                            {char.name}
-                          </option>
-                        ))}
-                    </select>
+                    <SelectRadix
+                      characters={characters}
+                      foundCharacters={foundCharacters}
+                      onSelect={handleSelect}
+                    />
                   </div>
                 )}
 
@@ -249,6 +300,13 @@ function App() {
                 </div>
               </div>
             </Card>
+            {alert && (
+              <GameAlert
+                type={alert.type}
+                character={alert.character}
+                onClose={() => setAlert(null)}
+              />
+            )}
 
             {/* Characters to Find */}
             <Card className="p-4">
@@ -265,6 +323,9 @@ function App() {
               </div>
             </Card>
 
+            {/* Leaderboard */}
+            <Leaderboard key={leaderboardKey} />
+
             {/* Instructions */}
             <Card className="p-4 bg-blue-50 border-blue-200">
               <h3 className="text-sm mb-2">How to Play:</h3>
@@ -279,10 +340,17 @@ function App() {
         </div>
       </div>
 
+      <UsernameDialog
+        open={showUsernameDialog}
+        onSubmit={handleUsernameSubmit}
+      />
+
       <VictoryDialog
         open={showVictory}
         timeInSeconds={gameTime}
         onPlayAgain={handleStartGame}
+        onClose={handleCloseVictory}
+        username={username}
       />
     </div>
   );
