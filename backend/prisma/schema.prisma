@@ -1,15 +1,96 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
   provider = "prisma-client-js"
-  output   = "../generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider = "sqlite"
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  username  String?   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Device {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  lastActivity DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+  sessions     GameSession[]
+  scores       Score[]
+}
+
+model Challenge {
+  id          String        @id @default(cuid())
+  title       String
+  description String?
+  imageUrl    String
+  imageWidth  Int
+  imageHeight Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  characters  Character[]
+  sessions    GameSession[]
+  scores      Score[]
+}
+
+model Character {
+  id              String           @id @default(cuid())
+  challengeId     String
+  name            String
+  description     String?
+  x               Float // Percentage position
+  y               Float // Percentage position
+  radius          Float // Click detection radius in pixels
+  challenge       Challenge        @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  foundCharacters FoundCharacter[]
+
+  @@index([challengeId])
+}
+
+model GameSession {
+  id              String           @id @default(cuid())
+  deviceId        String
+  challengeId     String
+  startTime       DateTime         @default(now())
+  endTime         DateTime?
+  device          Device           @relation(fields: [deviceId], references: [id])
+  challenge       Challenge        @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  foundCharacters FoundCharacter[]
+  score           Score?
+
+  @@index([deviceId])
+  @@index([challengeId])
+}
+
+model FoundCharacter {
+  id          String      @id @default(cuid())
+  sessionId   String
+  characterId String
+  foundAt     DateTime    @default(now())
+  session     GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  character   Character   @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, characterId])
+  @@index([sessionId])
+}
+
+model Score {
+  id            String      @id @default(cuid())
+  sessionId     String      @unique
+  deviceId      String
+  challengeId   String
+  username      String
+  timeInSeconds Int
+  createdAt     DateTime    @default(now())
+  session       GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  device        Device      @relation(fields: [deviceId], references: [id])
+  challenge     Challenge   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId, timeInSeconds])
+  @@index([deviceId])
 }

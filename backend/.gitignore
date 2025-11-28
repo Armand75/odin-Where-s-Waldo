@@ -3,3 +3,10 @@ node_modules
 .env
 
 /generated/prisma
+
+
+# Prisma
+prisma/*.db
+prisma/*.sqlite
+prisma/*.sqlite3
+
