@@ -1,8 +1,8 @@
 //gameRoute.js
 
 const express = require("express");
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const {prisma} = require("../helpers/prisma");
+const { authenticateDevice } = require("../helpers/auth");
 
 const router = express.Router();
 
@@ -366,3 +366,5 @@ router.get("/device/me", async (req, res) => {
     return res.status(500).json({ error: "Internal server error" });
   }
 });
+
+module.exports = router;

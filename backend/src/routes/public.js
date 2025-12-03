@@ -1,8 +1,12 @@
 const express = require("express");
 const router = express.Router();
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
-const { generateToken } = require("../helpers/auth");
+const {prisma} = require("../helpers/prisma");
+
+
+const { generateDeviceToken } = require("../helpers/auth");
+
+const fs = require("fs");
+const path = require("path");
 
 
 router.get("/challenges", async (req, res) => {
@@ -61,6 +65,53 @@ router.get("/challenge/:id", async (req, res) => {
   }
 });
 
+
+// Serve challenge image
+router.get("/challenge/:id/image", async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const challenge = await prisma.challenge.findUnique({
+      where: { id },
+      select: { imageUrl: true }
+    });
+    
+    if (!challenge) {
+      return res.status(404).json({ error: "Challenge not found" });
+    }
+    
+    const imagePath = path.join(__dirname, "..", challenge.imageUrl);
+    console.log("Serving image from path:", imagePath);
+    
+    // Check if file exists
+    if (!fs.existsSync(imagePath)) {
+      return res.status(404).json({ error: "Image not found" });
+    }
+    
+    // Set proper content type based on extension
+    const ext = path.extname(imagePath).toLowerCase();
+    const contentTypes = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp'
+    };
+    
+    res.setHeader('Content-Type', contentTypes[ext] || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+    
+    // Stream the file
+    const fileStream = fs.createReadStream(imagePath);
+    fileStream.pipe(res);
+  } catch (error) {
+    console.error("Error serving image:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+
+
 // Get leaderboard
 router.get("/leaderboard/:challengeId", async (req, res) => {
   const { challengeId } = req.params;
@@ -102,7 +153,7 @@ router.post("/register", async (req, res) => {
     });
     
     // Generate token with device ID
-    const token = generateToken({ deviceId: device.id });
+    const token = generateDeviceToken({ deviceId: device.id });
     
     return res.json({ 
       token,
@@ -111,6 +162,65 @@ router.post("/register", async (req, res) => {
     });
   } catch (error) {
     console.error("Error registering device:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// routes/public.js - Add this endpoint
+
+// Refresh device token
+router.post("/refresh-token", async (req, res) => {
+  try {
+    const { token } = req.body;
+
+    if (!token) {
+      return res.status(400).json({ error: "Token is required" });
+    }
+
+    // Decode token without verification (since it's expired)
+    const decoded = jwt.decode(token);
+
+    if (!decoded || !decoded.deviceId) {
+      return res.status(400).json({ error: "Invalid token" });
+    }
+
+    // Check if device still exists
+    const device = await prisma.device.findUnique({
+      where: { id: decoded.deviceId },
+    });
+
+    if (!device) {
+      // Device doesn't exist, create new one
+      const newDevice = await prisma.device.create({
+        data: {
+          lastActivity: new Date(),
+        },
+      });
+
+      const newToken = generateToken({ deviceId: newDevice.id });
+      
+      return res.json({
+        token: newToken,
+        deviceId: newDevice.id,
+      });
+    }
+
+    // Update last activity
+    await prisma.device.update({
+      where: { id: device.id },
+      data: { lastActivity: new Date() },
+    });
+
+    // Generate new token
+    const newToken = generateToken({ deviceId: device.id });
+
+    return res.json({
+      token: newToken,
+      deviceId: device.id,
+      username: device.username,
+    });
+  } catch (error) {
+    console.error("Token refresh error:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
 });

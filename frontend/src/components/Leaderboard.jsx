@@ -1,52 +1,32 @@
+// src/components/Leaderboard.jsx
 import { useState, useEffect } from "react";
 import { Card } from "./ui/card";
 import { Badge } from "./ui/badge";
-import { Trophy, Medal, Award } from "lucide-react";
+import { Trophy, Medal, Award, RefreshCw } from "lucide-react";
+import { Button } from "./ui/button";
 import { cn } from "./ui/utils";
+import { leaderboardApi } from "../api";
 
-export function Leaderboard({ scores = [], onRefresh }) {
+export function Leaderboard({ challengeId }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [storageAvailable, setStorageAvailable] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    // Check if storage API is available
-    if (typeof window !== 'undefined' && window.storage) {
-      setStorageAvailable(true);
+    if (challengeId) {
       loadLeaderboard();
-    } else {
-      // Use local scores if storage isn't available
-      setLeaderboard(scores.sort((a, b) => a.time - b.time).slice(0, 10));
-      setLoading(false);
     }
-  }, [scores]);
+  }, [challengeId]);
 
   const loadLeaderboard = async () => {
     try {
-      const result = await window.storage.list("score:", true);
-      if (result && result.keys) {
-        const scoreData = await Promise.all(
-          result.keys.map(async (key) => {
-            try {
-              const data = await window.storage.get(key, true);
-              return data ? JSON.parse(data.value) : null;
-            } catch {
-              return null;
-            }
-          })
-        );
-
-        const sortedScores = scoreData
-          .filter(Boolean)
-          .sort((a, b) => a.time - b.time)
-          .slice(0, 10);
-
-        setLeaderboard(sortedScores);
-      }
-    } catch (error) {
-      console.error("Error loading leaderboard:", error);
-      // Fallback to local scores
-      setLeaderboard(scores.sort((a, b) => a.time - b.time).slice(0, 10));
+      setLoading(true);
+      setError(null);
+      const data = await leaderboardApi.getForChallenge(challengeId, 10);
+      setLeaderboard(data);
+    } catch (err) {
+      console.error("Error loading leaderboard:", err);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -67,15 +47,59 @@ export function Leaderboard({ scores = [], onRefresh }) {
       case 2:
         return <Award className="h-5 w-5 text-amber-600" />;
       default:
-        return <span className="text-muted-foreground">#{index + 1}</span>;
+        return <span className="text-muted-foreground font-semibold">#{index + 1}</span>;
+    }
+  };
+
+  const getRankBadgeColor = (index) => {
+    switch (index) {
+      case 0:
+        return "bg-yellow-100 text-yellow-700 border-yellow-300";
+      case 1:
+        return "bg-gray-100 text-gray-700 border-gray-300";
+      case 2:
+        return "bg-amber-100 text-amber-700 border-amber-300";
+      default:
+        return "bg-muted";
     }
   };
 
   if (loading) {
     return (
       <Card className="p-4">
-        <h3 className="mb-3">Leaderboard</h3>
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-semibold">🏆 Leaderboard</h3>
+        </div>
+        <div className="space-y-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="animate-pulse">
+              <div className="h-16 bg-muted rounded-lg"></div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="p-4">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-semibold">🏆 Leaderboard</h3>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={loadLeaderboard}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
+        <div className="text-center py-4">
+          <p className="text-sm text-red-600 mb-2">Failed to load leaderboard</p>
+          <Button variant="outline" size="sm" onClick={loadLeaderboard}>
+            Try Again
+          </Button>
+        </div>
       </Card>
     );
   }
@@ -83,41 +107,73 @@ export function Leaderboard({ scores = [], onRefresh }) {
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between mb-3">
-        <h3>🏆 Leaderboard</h3>
-        {!storageAvailable && (
-          <Badge variant="outline" className="text-xs">
-            Session Only
-          </Badge>
-        )}
+        <h3 className="font-semibold">🏆 Leaderboard</h3>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={loadLeaderboard}
+          disabled={loading}
+        >
+          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+        </Button>
       </div>
+
       {leaderboard.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No scores yet. Be the first!
-        </p>
+        <div className="text-center py-8">
+          <Trophy className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
+          <p className="text-sm text-muted-foreground">
+            No scores yet. Be the first!
+          </p>
+        </div>
       ) : (
         <div className="space-y-2">
           {leaderboard.map((entry, index) => (
             <div
               key={entry.id}
               className={cn(
-                "flex items-center justify-between p-2 rounded-lg",
-                index < 3 ? "bg-muted/50" : "bg-muted/20"
+                "flex items-center justify-between p-3 rounded-lg transition-all",
+                getRankBadgeColor(index),
+                index < 3 && "border"
               )}
             >
-              <div className="flex items-center gap-3">
-                <div className="w-8 flex justify-center">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="w-8 flex justify-center flex-shrink-0">
                   {getRankIcon(index)}
                 </div>
-                <div>
-                  <p className="font-medium text-sm">{entry.username}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-sm truncate">
+                    {entry.username}
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(entry.date).toLocaleDateString()}
+                    {new Date(entry.createdAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
                   </p>
                 </div>
               </div>
-              <Badge variant="outline">{formatTime(entry.time)}</Badge>
+              <Badge 
+                variant={index < 3 ? "default" : "outline"}
+                className={cn(
+                  "font-mono flex-shrink-0",
+                  index === 0 && "bg-yellow-500 hover:bg-yellow-600",
+                  index === 1 && "bg-gray-500 hover:bg-gray-600",
+                  index === 2 && "bg-amber-600 hover:bg-amber-700"
+                )}
+              >
+                {formatTime(entry.timeInSeconds)}
+              </Badge>
             </div>
           ))}
+        </div>
+      )}
+
+      {leaderboard.length > 0 && (
+        <div className="mt-3 pt-3 border-t text-center">
+          <p className="text-xs text-muted-foreground">
+            Showing top {leaderboard.length} scores
+          </p>
         </div>
       )}
     </Card>

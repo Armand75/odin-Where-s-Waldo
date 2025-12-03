@@ -1,16 +1,55 @@
-# React + Vite
+# Setup Instructions
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## First Time Setup
 
-Currently, two official plugins are available:
+### 1. Database Setup
+```bash
+# Create PostgreSQL database
+createdb wheres_waldo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+# Configure environment
+cp .env.example .env
+# Edit .env with your database credentials
+```
 
-## React Compiler
+### 2. Run Migrations
+```bash
+npm run prisma:migrate
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### 3. Create Super Admin
+```bash
+npm run admin:create
+```
 
-## Expanding the ESLint configuration
+This will prompt you for:
+- Email address
+- Name (optional)
+- Password (minimum 8 characters)
+- Password confirmation
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The super admin can then login and create additional admin accounts through the web interface.
+
+### 4. Start Server
+```bash
+npm run dev
+```
+
+## Creating Additional Admins
+
+Once logged in as an admin, you can create additional admin accounts through:
+1. Admin Panel → Admins tab
+2. Click "New Admin"
+3. Fill in email, name, and password
+
+## Alternative: Create Admin via CLI
+
+You can also create additional admins via command line:
+```bash
+npm run admin:create
+```
+
+This is useful for:
+- Creating the first admin during deployment
+- Emergency admin account creation
+- Automated admin provisioning in CI/CD
