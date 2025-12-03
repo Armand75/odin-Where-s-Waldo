@@ -2,6 +2,9 @@ const express = require("express");
 const router = express.Router();
 const {prisma} = require("../helpers/prisma");
 
+const { authLimiter, uploadLimiter } = require("../helpers/rateLimiter");
+
+
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs").promises;
@@ -47,7 +50,7 @@ const upload = multer({
 // ============================================
 // ADMIN AUTHENTICATION
 // ============================================
-router.post("/login", async (req, res) => {
+router.post("/login", authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -207,7 +210,7 @@ router.delete("/:id", authenticateAdmin, async (req, res) => {
 // ============================================
 
 // Create challenge with image upload
-router.post("/challenge", authenticateAdmin, upload.single("image"), async (req, res) => {
+router.post("/challenge", authenticateAdmin, uploadLimiter, upload.single("image"), async (req, res) => {
   try {
     const { title, description, imageWidth, imageHeight, characters } = req.body;
 

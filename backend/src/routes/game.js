@@ -3,6 +3,8 @@
 const express = require("express");
 const {prisma} = require("../helpers/prisma");
 const { authenticateDevice } = require("../helpers/auth");
+const { gameActionLimiter } = require("../helpers/rateLimiter");
+
 
 const router = express.Router();
 
@@ -46,7 +48,7 @@ router.post("/start", async (req, res) => {
 });
 
 // Verify character click
-router.post("/verify", authenticateDevice, async (req, res) => {
+router.post("/verify", authenticateDevice, gameActionLimiter, async (req, res) => {
   try {
     const { sessionId, characterId, clickXPercent, clickYPercent } = req.body;
     const deviceId = req.device.id;
